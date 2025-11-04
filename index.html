@@ -66,6 +66,30 @@
             font-size: 0.95em;
         }
 
+        .deadline-notice {
+            background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%);
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            text-align: center;
+            border: 2px solid #ffc107;
+            box-shadow: 0 3px 10px rgba(255, 193, 7, 0.3);
+        }
+
+        .deadline-notice p {
+            color: #856404;
+            font-size: 1.1em;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .deadline-notice .date {
+            color: #d84315;
+            font-size: 1.3em;
+            font-weight: 700;
+            margin-top: 5px;
+        }
+
         .concept-section {
             background: linear-gradient(135deg, #fff8e1 0%, #ffe0b2 100%);
             padding: 30px;
@@ -156,6 +180,44 @@
             color: #999;
             font-style: italic;
             font-size: 0.9em;
+        }
+
+        .loading {
+            color: #999;
+            font-style: italic;
+            font-size: 0.9em;
+        }
+
+        .cancel-notice {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+            border-left: 4px solid #2196f3;
+        }
+
+        .cancel-notice p {
+            color: #1565c0;
+            font-size: 0.95em;
+            margin: 0;
+        }
+
+        .cancel-btn {
+            background: #ff5252;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: all 0.2s;
+        }
+
+        .cancel-btn:hover {
+            background: #ff1744;
+            transform: translateY(-2px);
         }
 
         .form-group {
@@ -262,6 +324,11 @@
             transform: translateY(0);
         }
 
+        .submit-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
         .success-message {
             display: none;
             background: #d4edda;
@@ -274,6 +341,22 @@
         }
 
         .success-message.show {
+            display: block;
+            animation: slideIn 0.5s ease;
+        }
+
+        .cancel-request-message {
+            display: none;
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            color: #856404;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .cancel-request-message.show {
             display: block;
             animation: slideIn 0.5s ease;
         }
@@ -316,6 +399,11 @@
             <p>森のクリスマス at SAPPORO TERRA</p>
         </div>
 
+        <div class="deadline-notice">
+            <p>📅 申込期限</p>
+            <p class="date">11月12日（水）23:59まで</p>
+        </div>
+
         <div class="concept-section">
             <p class="concept-text">
                 今年もいろんなことがあったけれど、<br>
@@ -343,8 +431,12 @@
         <div class="participants-section">
             <h3>👥 現在の参加申込者 (<span id="participant-count">0</span>/20名)</h3>
             <div id="participants-list" class="participants-list">
-                <p class="no-participants">まだ参加申込者がいません</p>
+                <p class="loading">読み込み中...</p>
             </div>
+        </div>
+
+        <div class="cancel-notice">
+            <p>⚠️ キャンセルをご希望の方は、下記の「キャンセル依頼」ボタンを押してください。主催者に通知が届きます。</p>
         </div>
 
         <form id="bounenkai-form">
@@ -398,32 +490,56 @@
                 <textarea id="comments" name="comments" placeholder="ご要望やコメントがあればご記入ください"></textarea>
             </div>
 
-            <button type="submit" class="submit-btn">応募を送信する</button>
+            <button type="submit" class="submit-btn" id="submit-btn">応募を送信する</button>
         </form>
+
+        <button type="button" class="cancel-btn" id="cancel-btn">❌ キャンセル依頼を送る</button>
 
         <div id="success-message" class="success-message">
             <h3>✅ 応募が完了しました!</h3>
             <p>ご参加ありがとうございます。詳細は後日お知らせいたします。</p>
         </div>
+
+        <div id="cancel-request-message" class="cancel-request-message">
+            <h3>📨 キャンセル依頼を送信しました</h3>
+            <p>主催者に通知されました。確認後、対応いたします。</p>
+        </div>
     </div>
 
-    <script>
-        // Initialize participants from localStorage
-        let participants = JSON.parse(localStorage.getItem('bounenkai_participants') || '[]');
-        
-        // Display participants on page load
-        displayParticipants();
-        
-        function displayParticipants() {
+    <script type="module">
+        // Import Firebase modules
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getDatabase, ref, push, onValue } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
+
+        // Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDyUp13YBDdvBF3U77S9DDKmn42oe0gvh8",
+            authDomain: "pe-harubounenkai2025.firebaseapp.com",
+            databaseURL: "https://pe-harubounenkai2025-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "pe-harubounenkai2025",
+            storageBucket: "pe-harubounenkai2025.firebasestorage.app",
+            messagingSenderId: "811320511001",
+            appId: "1:811320511001:web:d90f9139cdc00f546c3888"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const database = getDatabase(app);
+        const participantsRef = ref(database, 'participants');
+        const cancelRequestsRef = ref(database, 'cancelRequests');
+
+        // Display participants
+        function displayParticipants(participants) {
             const participantsList = document.getElementById('participants-list');
             const participantCount = document.getElementById('participant-count');
             
-            participantCount.textContent = participants.length;
+            const participantsArray = Object.values(participants || {});
+            participantCount.textContent = participantsArray.length;
             
-            if (participants.length === 0) {
+            if (participantsArray.length === 0) {
                 participantsList.innerHTML = '<p class="no-participants">まだ参加申込者がいません</p>';
             } else {
-                participantsList.innerHTML = participants.map(p => {
+                participantsList.innerHTML = participantsArray.map(p => {
                     const genderIcon = p.gender === '男性' ? '👨' : p.gender === '女性' ? '👩' : '🧑';
                     return `<div class="participant-tag">
                         <span class="gender-icon">${genderIcon}</span>
@@ -432,52 +548,83 @@
                 }).join('');
             }
         }
-        
+
+        // Listen for participants updates in real-time
+        onValue(participantsRef, (snapshot) => {
+            const participants = snapshot.val();
+            displayParticipants(participants);
+        });
+
         // Handle form submission
-        document.getElementById('bounenkai-form').addEventListener('submit', function(e) {
+        document.getElementById('bounenkai-form').addEventListener('submit', async function(e) {
             e.preventDefault();
             
-            // Get form data
-            const formData = new FormData(this);
-            const data = {};
+            const submitBtn = document.getElementById('submit-btn');
+            submitBtn.disabled = true;
+            submitBtn.textContent = '送信中...';
             
-            // Convert form data to object
-            for (let [key, value] of formData.entries()) {
-                if (key === 'restrictions') {
-                    if (!data[key]) data[key] = [];
-                    data[key].push(value);
-                } else {
-                    data[key] = value;
+            try {
+                // Get form data
+                const formData = new FormData(this);
+                const data = {
+                    name: formData.get('name'),
+                    gender: formData.get('gender'),
+                    restrictions: formData.getAll('restrictions'),
+                    comments: formData.get('comments') || '',
+                    timestamp: new Date().toISOString()
+                };
+                
+                // Save to Firebase
+                await push(participantsRef, data);
+                
+                // Show success message
+                document.getElementById('success-message').classList.add('show');
+                document.getElementById('success-message').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                
+                // Reset form
+                this.reset();
+                
+                // Hide success message after 3 seconds
+                setTimeout(() => {
+                    document.getElementById('success-message').classList.remove('show');
+                }, 3000);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                alert('送信に失敗しました。もう一度お試しください。');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '応募を送信する';
+            }
+        });
+
+        // Handle cancel request
+        document.getElementById('cancel-btn').addEventListener('click', async function() {
+            const name = prompt('キャンセルしたい方のLINE名を入力してください：');
+            
+            if (name && name.trim()) {
+                try {
+                    const cancelData = {
+                        name: name.trim(),
+                        timestamp: new Date().toISOString(),
+                        requestTime: new Date().toLocaleString('ja-JP')
+                    };
+                    
+                    await push(cancelRequestsRef, cancelData);
+                    
+                    // Show cancel request message
+                    document.getElementById('cancel-request-message').classList.add('show');
+                    document.getElementById('cancel-request-message').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    
+                    setTimeout(() => {
+                        document.getElementById('cancel-request-message').classList.remove('show');
+                    }, 3000);
+                    
+                } catch (error) {
+                    console.error('Error:', error);
+                    alert('送信に失敗しました。もう一度お試しください。');
                 }
             }
-            
-            // Add timestamp
-            data.timestamp = new Date().toISOString();
-            
-            // Add new participant
-            participants.push(data);
-            
-            // Save to localStorage
-            localStorage.setItem('bounenkai_participants', JSON.stringify(participants));
-            
-            // Update display
-            displayParticipants();
-            
-            // Log the data
-            console.log('応募データ:', data);
-            console.log('全参加者:', participants);
-            
-            // Show success message
-            document.getElementById('success-message').classList.add('show');
-            
-            // Scroll to success message
-            document.getElementById('success-message').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            
-            // Reset form after a delay
-            setTimeout(() => {
-                this.reset();
-                document.getElementById('success-message').classList.remove('show');
-            }, 3000);
         });
 
         // Handle "特になし" checkbox logic
@@ -487,12 +634,10 @@
         checkboxes.forEach(checkbox => {
             checkbox.addEventListener('change', function() {
                 if (this.value === 'なし' && this.checked) {
-                    // If "なし" is checked, uncheck all others
                     checkboxes.forEach(cb => {
                         if (cb.value !== 'なし') cb.checked = false;
                     });
                 } else if (this.value !== 'なし' && this.checked) {
-                    // If any other is checked, uncheck "なし"
                     noneCheckbox.checked = false;
                 }
             });
